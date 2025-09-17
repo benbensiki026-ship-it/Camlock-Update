@@ -1,0 +1,117 @@
+-- Advanced Mobile Camlock (LocalScript inside StarterGui)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Camera = workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
+local TweenService = game:GetService("TweenService")
+
+local CamlockEnabled = false
+local Target = nil
+
+--// UI Setup
+local ScreenGui = Instance.new("ScreenGui")
+local ToggleBtn = Instance.new("TextButton")
+
+ScreenGui.Name = "CamlockGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+ToggleBtn.Size = UDim2.new(0, 120, 0, 50)
+ToggleBtn.Position = UDim2.new(0.05, 0, 0.85, 0)
+ToggleBtn.BackgroundColor3 = Color3.fromRGB(150, 0, 0) -- red = off
+ToggleBtn.TextColor3 = Color3.fromRGB(255,255,255)
+ToggleBtn.Text = "Camlock: OFF"
+ToggleBtn.AutoButtonColor = false
+ToggleBtn.Parent = ScreenGui
+
+--// Make button draggable
+local dragging, dragInput, dragStart, startPos
+
+ToggleBtn.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = ToggleBtn.Position
+
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+ToggleBtn.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement 
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragInput = input
+    end
+end)
+
+game:GetService("UserInputService").InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        local delta = input.Position - dragStart
+        ToggleBtn.Position = UDim2.new(
+            startPos.X.Scale, startPos.X.Offset + delta.X,
+            startPos.Y.Scale, startPos.Y.Offset + delta.Y
+        )
+    end
+end)
+
+--// Find closest player
+local function getClosestPlayer()
+    local closestPlayer = nil
+    local shortestDistance = math.huge
+
+    for _, plr in pairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("Head") then
+            local headPos = plr.Character.Head.Position
+            local vector, onScreen = Camera:WorldToViewportPoint(headPos)
+
+            if onScreen then
+                local screenCenter = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+                local distance = (screenCenter - Vector2.new(vector.X, vector.Y)).Magnitude
+
+                if distance < shortestDistance then
+                    shortestDistance = distance
+                    closestPlayer = plr
+                end
+            end
+        end
+    end
+    return closestPlayer
+end
+
+--// Toggle Button
+ToggleBtn.MouseButton1Click:Connect(function()
+    CamlockEnabled = not CamlockEnabled
+    if CamlockEnabled then
+        Target = getClosestPlayer()
+        ToggleBtn.Text = "Camlock: ON"
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 0) -- green = on
+    else
+        Target = nil
+        ToggleBtn.Text = "Camlock: OFF"
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(150, 0, 0) -- red = off
+    end
+end)
+
+--// Smooth camera lock
+RunService.RenderStepped:Connect(function()
+    if CamlockEnabled then
+        if not Target or not Target.Character or not Target.Character:FindFirstChild("Head") then
+            Target = getClosestPlayer()
+        end
+
+        if Target and Target.Character and Target.Character:FindFirstChild("Head") then
+            local headPos = Target.Character.Head.Position
+            local currentCFrame = Camera.CFrame
+            local newCFrame = CFrame.new(currentCFrame.Position, headPos)
+
+            -- Smooth lerp instead of snap
+            Camera.CFrame = currentCFrame:Lerp(newCFrame, 0.2)
+        end
+    end
+end)
